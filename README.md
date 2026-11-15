@@ -4,7 +4,7 @@
 
 A `api-clientes` é uma API REST desenvolvida em Java com Spring Boot. Ela permite cadastrar, listar, consultar por ID, editar e desativar clientes. O acesso ao banco utiliza JDBC e SQL parametrizado.
 
-A API pode ser consumida por uma aplicação Angular: o front-end apresenta formulários e listas, enquanto o back-end recebe as requisições, executa as operações no PostgreSQL e devolve os resultados.
+A API integra o sistema de controle de clientes junto ao front-end [web-clientes](https://github.com/Safforcks/web-clientes), desenvolvido em Angular. A interface permite cadastrar, listar, editar e excluir clientes; o back-end recebe as requisições HTTP, executa as operações no PostgreSQL e devolve os resultados.
 
 [Contrato HTTP](#contrato-http) · [Regras](#regras-e-comportamento-atual) · [Banco](#persistência-e-banco-de-dados) · [Execução](#executando-localmente) · [Angular](#consumindo-a-api-no-angular) · [Fontes](#fontes-e-referências)
 
@@ -339,155 +339,98 @@ Para consultar, editar ou excluir por ID, obtenha o UUID real na listagem e util
 
 ## Consumindo a API no Angular
 
-### Qual é o papel da API?
+### Front-end desenvolvido: web-clientes
 
-O Angular executa a interface no navegador: mostra a lista, captura os campos do formulário e apresenta mensagens. Ele chama a API por HTTP, sem acessar diretamente o PostgreSQL.
+O [web-clientes](https://github.com/Safforcks/web-clientes) é a interface Angular desenvolvida para esta API. O projeto utiliza Angular 21, Bootstrap 5, formulários reativos, `HttpClient` e signals para apresentar e manter a lista de clientes.
 
-Ao cadastrar, o Angular envia o JSON para o `POST`. A API grava os dados e retorna uma mensagem. O front-end pode então fazer outro `GET` para atualizar a lista.
+A tela principal reúne uma tabela com nome, CPF, e-mail e telefone, um contador de clientes e ações para cadastro, edição e exclusão. Os formulários de cadastro e edição são apresentados em modais Bootstrap.
 
-Na exclusão, o Angular chama `DELETE`. A API desativa o registro; uma nova listagem já não o inclui.
+| Projeto | Responsabilidade | Endereço local |
+| --- | --- | --- |
+| [api-clientes](https://github.com/Safforcks/api-clientes) | Endpoints HTTP, acesso ao PostgreSQL e exclusão lógica. | `http://localhost:8080/api/v1/clientes` |
+| [web-clientes](https://github.com/Safforcks/web-clientes) | Interface, formulários, validações de entrada e chamadas HTTP. | [http://localhost:4200](http://localhost:4200) |
 
-Os exemplos abaixo são sugestões para um projeto Angular separado. Esta documentação não adiciona um front-end ao repositório.
+O Angular não se conecta diretamente ao PostgreSQL. Todas as operações passam pela API.
 
-### Configurar o HttpClient
+### Como a interface utiliza os endpoints
 
-Em uma aplicação com configuração standalone, inclua `provideHttpClient()` nos providers existentes de `app.config.ts`. Preserve as demais configurações do seu projeto:
+As chamadas estão implementadas no componente `App`, em [src/app/app.ts](https://github.com/Safforcks/web-clientes/blob/main/src/app/app.ts).
 
-```typescript
-import { ApplicationConfig } from '@angular/core';
-import { provideHttpClient } from '@angular/common/http';
+| Ação na interface | Implementação no Angular | Requisição |
+| --- | --- | --- |
+| Abrir a tela ou recarregar a lista | `ngOnInit()` consulta a API e atualiza o signal `clientes`. | `GET /api/v1/clientes` |
+| Realizar cadastro | `cadastrarCliente()` envia os campos de `formCadastro`, apresenta a mensagem, limpa o formulário e recarrega a lista. | `POST /api/v1/clientes` |
+| Abrir a edição | `obterCliente(id)` busca o registro e preenche `formEdicao` com `patchValue`. | `GET /api/v1/clientes/{id}` |
+| Salvar alterações | `atualizarCliente()` envia o formulário de edição e recarrega a lista após o sucesso. | `PUT /api/v1/clientes/{id}` |
+| Excluir | `excluirCliente(id)` solicita confirmação, envia a requisição e recarrega a lista após o sucesso. | `DELETE /api/v1/clientes/{id}` |
 
-export const appConfig: ApplicationConfig = {
-  providers: [provideHttpClient()]
-};
-```
+No back-end, a exclusão altera `ativo` para `0`. Como a próxima listagem retorna apenas clientes ativos, o registro deixa de aparecer na tabela da interface.
 
-### Representar o contrato em TypeScript
+### Configuração HTTP utilizada
 
-```typescript
-export interface Cliente {
-  id: string;
-  nome: string;
-  email: string;
-  cpf: string;
-  telefone: string;
-}
+O arquivo [app.config.ts](https://github.com/Safforcks/web-clientes/blob/main/src/app/app.config.ts) já inclui `provideHttpClient()` nos providers da aplicação.
 
-export type ClienteEntrada = Omit<Cliente, 'id'>;
-```
-
-O UUID é representado como `string`. Não inclua `ativo` ou `dataCadastro` no modelo de resposta, pois esses campos não são expostos pela API.
-
-### Centralizar as chamadas em um serviço
-
-Exemplo de `clientes.service.ts`, usando os tipos de um arquivo `cliente.ts` na mesma pasta:
+No componente, o cliente HTTP e a URL da API são definidos assim:
 
 ```typescript
-import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Cliente, ClienteEntrada } from './cliente';
-
-@Injectable({ providedIn: 'root' })
-export class ClientesService {
-  private readonly http = inject(HttpClient);
-  private readonly url = 'http://localhost:8080/api/v1/clientes';
-
-  listar() {
-    return this.http.get<Cliente[]>(this.url);
-  }
-
-  obterPorId(id: string) {
-    return this.http.get<Cliente | null>(this.url + '/' + id);
-  }
-
-  cadastrar(dados: ClienteEntrada) {
-    return this.http.post(this.url, dados, { responseType: 'text' });
-  }
-
-  atualizar(id: string, dados: ClienteEntrada) {
-    return this.http.put(this.url + '/' + id, dados, {
-      responseType: 'text'
-    });
-  }
-
-  excluir(id: string) {
-    return this.http.delete(this.url + '/' + id, {
-      responseType: 'text'
-    });
-  }
-}
+private http = inject(HttpClient);
+private apiUrl = "http://localhost:8080/api/v1/clientes";
 ```
 
-**Por que usar `responseType: 'text'`?** O `HttpClient` espera JSON por padrão, mas as três operações de escrita desta API devolvem mensagens de texto. Sem essa configuração, o Angular pode tratar uma resposta HTTP de sucesso como falha de interpretação do corpo.
+A listagem armazena o resultado em `clientes = signal<any[]>([])`. O template consulta esse signal para renderizar os registros e exibir a quantidade de clientes.
 
-Os métodos retornam Observables. O código que consome o serviço precisa assiná-los, por exemplo com `subscribe` ou `AsyncPipe`, para disparar a requisição.
-
-### Carregar uma lista e tratar falhas
-
-Em um componente standalone, ajuste o caminho de importação ao seu projeto:
+Cadastro, edição e exclusão utilizam `responseType: "text"`, de acordo com as mensagens retornadas pelo controller. Um trecho do cadastro implementado é:
 
 ```typescript
-import { Component, inject, OnInit, signal } from '@angular/core';
-import { ClientesService } from './clientes.service';
-import { Cliente } from './cliente';
-
-@Component({
-  selector: 'app-clientes',
-  standalone: true,
-  template: `
-    <p>{{ mensagem() }}</p>
-    @for (cliente of clientes(); track cliente.id) {
-      <p>{{ cliente.nome }} — {{ cliente.email }}</p>
-    }
-  `
-})
-export class ClientesComponent implements OnInit {
-  private readonly service = inject(ClientesService);
-
-  readonly clientes = signal<Cliente[]>([]);
-  readonly mensagem = signal('');
-
-  ngOnInit() {
-    this.service.listar().subscribe({
-      next: dados => this.clientes.set(dados),
-      error: () => this.mensagem.set('Não foi possível carregar os clientes.')
-    });
-  }
-}
+this.http.post(
+  this.apiUrl,
+  this.formCadastro.value,
+  { responseType: "text" }
+).subscribe((mensagem) => {
+  alert(mensagem);
+  this.formCadastro.reset();
+  this.ngOnInit();
+});
 ```
 
-Depois de um cadastro, edição ou exclusão bem-sucedida, faça uma nova listagem ou atualize o estado local. Para `obterPorId`, trate também o resultado nulo; não dependa apenas do callback de erro para identificar um cliente ausente.
+As consultas recebem JSON. Nas operações de escrita, a mensagem textual é apresentada com `alert`; a exclusão também utiliza `confirm` antes de enviar a requisição.
 
-Validações no formulário melhoram a experiência, mas o back-end também precisa validar os dados. A versão atual ainda depende principalmente das restrições da tabela.
+O projeto acessa a API diretamente pela URL absoluta da porta `8080`. Não há arquivo de proxy configurado no front-end atual. A origem `http://localhost:4200` corresponde à configuração de CORS da API.
 
-### Acesso direto ou proxy de desenvolvimento
+### Validações dos formulários
 
-O serviço acima chama a porta `8080` diretamente. Sirva o Angular em `http://localhost:4200` para corresponder ao CORS existente.
+Os formulários de cadastro e edição aplicam estas regras no Angular:
 
-Outra opção é criar `src/proxy.conf.json` no projeto Angular:
+| Campo | Validação implementada no web-clientes |
+| --- | --- |
+| Nome | Obrigatório, com pelo menos 6 caracteres. |
+| E-mail | Obrigatório e validado por `Validators.email`. |
+| CPF | Obrigatório, com exatamente 11 dígitos numéricos, sem pontuação. |
+| Telefone | Obrigatório, com exatamente 11 dígitos numéricos, sem pontuação. |
 
-```json
-{
-  "/api/**": {
-    "target": "http://localhost:8080",
-    "secure": false
-  }
-}
-```
+O template exibe mensagens para campos tocados e inválidos e desabilita os botões de envio enquanto o formulário está inválido.
 
-Inicie o front-end com:
+A validação do CPF verifica o formato de 11 dígitos, sem calcular dígitos verificadores. Essas regras pertencem à interface Angular: o comportamento do back-end continua sendo o descrito em [Regras e comportamento atual](#regras-e-comportamento-atual).
+
+### Executar a solução integrada
+
+Primeiro, prepare o PostgreSQL, crie a tabela e inicie a API conforme a seção [Executando localmente](#executando-localmente). Mantenha o back-end em execução.
+
+Em outro terminal, fora da pasta da API, clone e inicie o front-end:
 
 ```bash
-ng serve --proxy-config src/proxy.conf.json
+git clone https://github.com/Safforcks/web-clientes.git
+cd web-clientes
+npm ci
+npm start
 ```
 
-Nesse caso, altere apenas a URL base do serviço Angular para:
+Utilize Node.js e npm compatíveis com as dependências declaradas no [package.json do web-clientes](https://github.com/Safforcks/web-clientes/blob/main/package.json). O comando `npm ci` instala as dependências conforme o lockfile, e `npm start` executa o script `ng serve` do projeto.
 
-```typescript
-private readonly url = '/api/v1/clientes';
-```
+Abra [http://localhost:4200](http://localhost:4200). A tela realiza a listagem inicial. Cadastre um cliente, edite seus dados e, se desejar testar a exclusão lógica, confirme a exclusão pela interface. Confira o campo `ativo` no banco para verificar que a linha foi preservada.
 
-O servidor de desenvolvimento encaminha as chamadas ao back-end. Reinicie o `ng serve` após modificar o proxy. Esse arquivo não configura o encaminhamento em produção; uma publicação precisa definir o endereço da API e, se necessário, o proxy e as origens permitidas do ambiente.
+Para executar em outros endereços, ajuste a URL `apiUrl` do front-end e a origem permitida em `CorsConfiguration.java` conforme o ambiente.
+
 
 ## Operação e problemas comuns
 
@@ -504,7 +447,7 @@ O servidor de desenvolvimento encaminha as chamadas ao back-end. Reinicie o `ng 
 | GET por ID retorna 200 sem dados | É o contrato atual para um cliente não encontrado ou inativo. |
 | Angular acusa erro após cadastro com HTTP 200 | Configure `responseType: 'text'` nas operações que retornam texto. |
 | Erro de CORS | Confira protocolo, host e porta do front-end; a origem liberada é `http://localhost:4200`. |
-| Proxy não encaminha a chamada | Use URL relativa no serviço e inicie o CLI com o arquivo de proxy correto. |
+| Interface não alcança a API | Confira se o back-end está iniciado em `localhost:8080` e se `apiUrl` em `web-clientes/src/app/app.ts` corresponde ao endereço da API. |
 | Lombok não gera métodos | Confira dependências e processamento de anotações na IDE/compilação. |
 | Compilação falha por versão Java | Utilize JDK 21 e confira o Java utilizado pelo wrapper. |
 | Dependência não resolvida | Confira acesso aos repositórios e disponibilidade das versões declaradas no `pom.xml`. |
@@ -520,21 +463,6 @@ O comando `down` preserva os volumes. **`docker compose down -v` remove os volum
 
 A imagem do pgAdmin usa a tag `latest`, sem fixar uma versão específica.
 
-## Evoluções possíveis
-
-Os itens abaixo não estão implementados:
-
-- Validar requisições com DTOs, campos obrigatórios, formatos e limites.
-- Definir regras de unicidade para CPF e e-mail.
-- Retornar 404 na consulta por ID ausente, 201 no cadastro e um contrato de erros consistente.
-- Devolver o cliente criado ou seu identificador após o cadastro.
-- Adicionar filtros, ordenação e paginação.
-- Separar regras de negócio em uma camada de serviço e utilizar injeção de dependências.
-- Externalizar a configuração JDBC e automatizar o esquema com migrações.
-- Diferenciar falhas de entrada, conflitos e erros internos sem expor diretamente mensagens de exceção.
-- Definir autenticação e autorização conforme o uso pretendido.
-- Expandir os testes para os endpoints, a persistência e a exclusão lógica.
-
 ## Fontes e referências
 
 O comportamento documentado foi extraído dos arquivos atuais do repositório:
@@ -548,11 +476,18 @@ O comportamento documentado foi extraído dos arquivos atuais do repositório:
 - [Configuração Spring](src/main/resources/application.yaml), [dependências Maven](pom.xml) e [Compose](docker-compose.yml)
 - [Teste de carregamento do contexto](src/test/java/br/com/software/api_clientes/ApiClientesApplicationTests.java)
 
+A integração com a interface foi verificada no repositório [web-clientes](https://github.com/Safforcks/web-clientes):
+
+- [app.ts — chamadas HTTP, formulários, validações e estado da lista](https://github.com/Safforcks/web-clientes/blob/main/src/app/app.ts)
+- [app.html — tabela, modais e mensagens de validação](https://github.com/Safforcks/web-clientes/blob/main/src/app/app.html)
+- [app.config.ts — configuração do HttpClient](https://github.com/Safforcks/web-clientes/blob/main/src/app/app.config.ts)
+- [package.json — dependências e scripts](https://github.com/Safforcks/web-clientes/blob/main/package.json)
+- [angular.json — configuração de execução e Bootstrap](https://github.com/Safforcks/web-clientes/blob/main/angular.json)
+
 Referências oficiais para os exemplos e a configuração:
 
 - [Angular — Configuração do HttpClient](https://angular.dev/guide/http/setup)
 - [Angular — Requisições, tipos de resposta e Observables](https://angular.dev/guide/http/making-requests)
-- [Angular — Proxy no servidor de desenvolvimento](https://angular.dev/tools/cli/serve)
 - [Spring Boot — Porta HTTP](https://docs.spring.io/spring-boot/how-to/webserver.html)
 - [springdoc-openapi — Swagger UI e OpenAPI](https://springdoc.org/getting-started.html)
 - [PostgreSQL 16 — CREATE TABLE](https://www.postgresql.org/docs/16/sql-createtable.html)

@@ -11,9 +11,9 @@ public class ConnectionFactory {
 
     public Connection createConnection() throws Exception {
 
-        host = "jdbc:postgresql://localhost:5435/bd-apiclientes";
-        user = "software";
-        pass = "software";
+        host = "jdbc:postgresql://ep-super-rice-b6t4k9b0-pooler.c-2.sa-east-1.aws.neon.tech/neondb";
+        user = "neondb_owner";
+        pass = "npg_8WaJmOVUM5AY";
 
         return DriverManager.getConnection(host, user, pass);
     }

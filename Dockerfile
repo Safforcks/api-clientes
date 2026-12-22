@@ -13,4 +13,4 @@ COPY --from=build --chown=appuser:appuser /app/target/api-clientes-0.0.1-SNAPSHO
 
 USER appuser
 EXPOSE 8082
-ENTRYPOINT ["java", "-jar", "/app/app.jar"]"]
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

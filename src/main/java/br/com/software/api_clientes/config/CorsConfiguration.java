@@ -15,7 +15,7 @@ public class CorsConfiguration implements WebMvcConfigurer {
         //Permissão para o projeto Angular
         registry
                 .addMapping("/**") //permissão para todos os ENDPOINTS
-                .allowedOrigins("https://web-clientes-hgnq.onrender.com") //projeto Angular
+                .allowedOrigins("https://web-clientes-1.onrender.com") //projeto Angular
                 .allowedMethods("POST", "PUT", "DELETE", "GET")
                 .allowedHeaders("*");
     }
